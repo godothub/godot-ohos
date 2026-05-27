@@ -1,7 +1,7 @@
 build/
 
 bin/*
-bin/.godothub
+!bin/.godothub
 
 .DS_Store
 .AppleDouble

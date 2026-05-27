@@ -2,10 +2,9 @@
 extends RefCounted
 
 const TEMPLATE_DIR_RES := "res://addons/godot-ohos/bin"
-const OLD_DEFAULT_TEMPLATE_DIR := "/Users/moluo/work/godot/godot-ohos/source/4.6/bin"
 const DEFAULT_DEVECO_HOME := ""
 const DEFAULT_OPENHARMONY_PRESET := "OpenHarmony"
-const DEFAULT_SDK_VERSION := "5.1.0(18)"
+const DEFAULT_SDK_VERSION := "6.0.2(22)"
 const DEFAULT_ORIENTATION := "landscape"
 
 const OPTION_BUNDLE_ID := "package/unique_name"
@@ -46,31 +45,6 @@ const PERMISSION_OPTIONS := [
 
 const SETTING_DEVECO_HOME := "export/harmony/deveco_home"
 const SETTING_EXPORT_PRESET := "export/harmony/export_preset"
-const OLD_HARMONYOS_SETTING_DEVECO_HOME := "export/HarmonyOS/deveco_home"
-const OLD_HARMONYOS_SETTING_EXPORT_PRESET := "export/HarmonyOS/export_preset"
-const OLD_OPENHARMONY_LOWER_SETTING_DEVECO_HOME := "export/openharmony/deveco_home"
-const OLD_OPENHARMONY_LOWER_SETTING_EXPORT_PRESET := "export/openharmony/export_preset"
-const OLD_OPENHARMONY_SETTING_DEVECO_HOME := "export/OpenHarmony/deveco_home"
-const OLD_OPENHARMONY_SETTING_EXPORT_PRESET := "export/OpenHarmony/export_preset"
-const OLD_SETTING_DEVECO_HOME := "export/godot_ohos/deveco_home"
-const OLD_SETTING_EXPORT_PRESET := "export/godot_ohos/export_preset"
-const OLD_SETTINGS := [
-	OLD_HARMONYOS_SETTING_DEVECO_HOME,
-	OLD_HARMONYOS_SETTING_EXPORT_PRESET,
-	OLD_OPENHARMONY_LOWER_SETTING_DEVECO_HOME,
-	OLD_OPENHARMONY_LOWER_SETTING_EXPORT_PRESET,
-	OLD_OPENHARMONY_SETTING_DEVECO_HOME,
-	OLD_OPENHARMONY_SETTING_EXPORT_PRESET,
-	"export/godot_ohos/godot_executable",
-	"export/godot_ohos/template_root",
-	"export/godot_ohos/deveco_root",
-	OLD_SETTING_DEVECO_HOME,
-	OLD_SETTING_EXPORT_PRESET,
-	"export/godot_ohos/build_mode",
-	"export/godot_ohos/sdk_version",
-	"export/godot_ohos/bundle_id",
-	"export/godot_ohos/device_id",
-]
 
 var _editor_interface: EditorInterface
 
@@ -81,41 +55,16 @@ func _init(editor_interface: EditorInterface) -> void:
 
 static func register_editor_settings(editor_interface: EditorInterface) -> void:
 	var settings := editor_interface.get_editor_settings()
-	var migrated_deveco_home := DEFAULT_DEVECO_HOME
-	if settings.has_setting(OLD_HARMONYOS_SETTING_DEVECO_HOME):
-		migrated_deveco_home = str(settings.get_setting(OLD_HARMONYOS_SETTING_DEVECO_HOME)).strip_edges()
-	elif settings.has_setting(OLD_OPENHARMONY_LOWER_SETTING_DEVECO_HOME):
-		migrated_deveco_home = str(settings.get_setting(OLD_OPENHARMONY_LOWER_SETTING_DEVECO_HOME)).strip_edges()
-	elif settings.has_setting(OLD_OPENHARMONY_SETTING_DEVECO_HOME):
-		migrated_deveco_home = str(settings.get_setting(OLD_OPENHARMONY_SETTING_DEVECO_HOME)).strip_edges()
-	elif settings.has_setting(OLD_SETTING_DEVECO_HOME):
-		migrated_deveco_home = str(settings.get_setting(OLD_SETTING_DEVECO_HOME)).strip_edges()
-	elif settings.has_setting("export/godot_ohos/deveco_root"):
-		migrated_deveco_home = str(settings.get_setting("export/godot_ohos/deveco_root")).strip_edges()
-
 	var plugin_template_dir := default_template_dir()
 	var template_dir := plugin_template_dir
 	if settings.has_setting(SETTING_EXPORT_PRESET):
 		template_dir = str(settings.get_setting(SETTING_EXPORT_PRESET)).strip_edges()
-	elif settings.has_setting(OLD_HARMONYOS_SETTING_EXPORT_PRESET):
-		template_dir = str(settings.get_setting(OLD_HARMONYOS_SETTING_EXPORT_PRESET)).strip_edges()
-	elif settings.has_setting(OLD_OPENHARMONY_LOWER_SETTING_EXPORT_PRESET):
-		template_dir = str(settings.get_setting(OLD_OPENHARMONY_LOWER_SETTING_EXPORT_PRESET)).strip_edges()
-	elif settings.has_setting(OLD_OPENHARMONY_SETTING_EXPORT_PRESET):
-		template_dir = str(settings.get_setting(OLD_OPENHARMONY_SETTING_EXPORT_PRESET)).strip_edges()
-	elif settings.has_setting(OLD_SETTING_EXPORT_PRESET):
-		template_dir = str(settings.get_setting(OLD_SETTING_EXPORT_PRESET)).strip_edges()
-	if template_dir.is_empty() or template_dir == OLD_DEFAULT_TEMPLATE_DIR:
+	if template_dir.is_empty():
 		template_dir = plugin_template_dir
 
-	var should_migrate_deveco_home := not settings.has_setting(SETTING_DEVECO_HOME) and not migrated_deveco_home.is_empty()
 	_register_setting(settings, SETTING_DEVECO_HOME, DEFAULT_DEVECO_HOME, PROPERTY_HINT_GLOBAL_DIR)
 	_register_setting(settings, SETTING_EXPORT_PRESET, template_dir, PROPERTY_HINT_GLOBAL_DIR)
-	if should_migrate_deveco_home:
-		settings.set_setting(SETTING_DEVECO_HOME, migrated_deveco_home)
 	settings.set_setting(SETTING_EXPORT_PRESET, template_dir)
-	for setting_name in OLD_SETTINGS:
-		_erase_setting(settings, setting_name)
 
 
 static func _register_setting(settings: EditorSettings, name: String, default_value: Variant, hint: PropertyHint, hint_string: String = "") -> void:
@@ -130,13 +79,6 @@ static func _register_setting(settings: EditorSettings, name: String, default_va
 			"hint": hint,
 			"hint_string": hint_string,
 		})
-
-
-static func _erase_setting(settings: EditorSettings, name: String) -> void:
-	if not settings.has_setting(name):
-		return
-	if settings.has_method("erase"):
-		settings.erase(name)
 
 
 static func _is_valid_template_dir(path: String) -> bool:
