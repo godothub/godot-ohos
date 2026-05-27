@@ -2,7 +2,6 @@ build/
 
 bin/*
 bin/.godothub
-addons
 
 .DS_Store
 .AppleDouble
