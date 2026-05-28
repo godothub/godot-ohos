@@ -2,6 +2,8 @@
 extends EditorExportPlatformExtension
 
 const GodotOhosExporter := preload("res://addons/godot-ohos/godot_ohos_exporter.gd")
+const LOGO_PATH := "res://addons/godot-ohos/ohos-icon.png"
+const LOGO_HEIGHT := 32
 
 var _editor_interface: EditorInterface
 var _logo: Texture2D
@@ -21,12 +23,18 @@ func _get_name() -> String:
 
 func _get_logo() -> Texture2D:
 	if _logo == null:
-		_logo = _make_logo(32)
+		var image := Image.load_from_file(LOGO_PATH)
+		if image != null and image.get_height() > 0:
+			var logo_width := int(round(float(image.get_width()) * float(LOGO_HEIGHT) / float(image.get_height())))
+			if logo_width < 1:
+				logo_width = 1
+			image.resize(logo_width, LOGO_HEIGHT, Image.INTERPOLATE_LANCZOS)
+			_logo = ImageTexture.create_from_image(image)
 	return _logo
 
 
 func _get_binary_extensions(_preset: EditorExportPreset) -> PackedStringArray:
-	return PackedStringArray(["hap"])
+	return PackedStringArray()
 
 
 func _get_platform_features() -> PackedStringArray:
@@ -92,6 +100,11 @@ func _has_valid_project_configuration(preset: EditorExportPreset) -> bool:
 	if bundle_id.is_empty():
 		set_config_error("package/unique_name is empty.")
 		return false
+	if preset.has(GodotOhosExporter.OPTION_SDK_VERSION):
+		var sdk_version := str(preset.get(GodotOhosExporter.OPTION_SDK_VERSION))
+		var normalized_sdk_version := GodotOhosExporter.normalize_sdk_version(sdk_version)
+		if sdk_version != normalized_sdk_version:
+			preset.set(GodotOhosExporter.OPTION_SDK_VERSION, normalized_sdk_version)
 	set_config_error("")
 	return true
 
@@ -106,21 +119,9 @@ func _export_project(preset: EditorExportPreset, debug: bool, path: String, _fla
 	var err: Error = pack_result.get("result", FAILED)
 	if err == OK:
 		var exporter := GodotOhosExporter.new(_editor_interface)
-		err = exporter.export_hap_from_preset(preset, debug, path, temp_pck, false, false)
+		err = exporter.export_project_from_preset(preset, debug, path, temp_pck)
 	_remove_dir(temp_dir)
 	return err
-
-
-func _make_logo(size: int) -> Texture2D:
-	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	image.fill(Color(0.08, 0.38, 0.28, 1.0))
-	for x in range(6, size - 6):
-		image.set_pixel(x, 6, Color(0.75, 1.0, 0.82, 1.0))
-		image.set_pixel(x, size - 7, Color(0.75, 1.0, 0.82, 1.0))
-	for y in range(6, size - 6):
-		image.set_pixel(6, y, Color(0.75, 1.0, 0.82, 1.0))
-		image.set_pixel(size - 7, y, Color(0.75, 1.0, 0.82, 1.0))
-	return ImageTexture.create_from_image(image)
 
 
 func _remove_dir(path: String) -> void:
