@@ -3,7 +3,7 @@ extends EditorExportPlatformExtension
 
 const GodotOhosExporter := preload("res://addons/godot-ohos/godot_ohos_exporter.gd")
 const LOGO_PATH := "res://addons/godot-ohos/ohos-icon.png"
-const LOGO_HEIGHT := 32
+const LOGO_HEIGHT := 64
 
 var _editor_interface: EditorInterface
 var _logo: Texture2D
