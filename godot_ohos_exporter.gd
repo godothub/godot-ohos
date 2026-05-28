@@ -3,8 +3,8 @@ extends RefCounted
 
 const TEMPLATE_DIR_RES := "res://addons/godot-ohos/bin"
 const DEFAULT_DEVECO_HOME := ""
-const DEFAULT_OPENHARMONY_PRESET := "OpenHarmony"
 const DEFAULT_SDK_VERSION := "6.0.2(22)"
+const DEFAULT_SDK_API_LEVEL := 22
 const DEFAULT_ORIENTATION := "landscape"
 
 const OPTION_BUNDLE_ID := "package/unique_name"
@@ -96,34 +96,8 @@ static func default_bundle_id() -> String:
 	return "com.godothub.%s" % _slugify(app_name)
 
 
-func export_hap(install: bool, run_app: bool) -> Error:
-	var project_dir := ProjectSettings.globalize_path("res://").simplify_path()
-	var godot := OS.get_executable_path()
-	if not FileAccess.file_exists(godot):
-		push_error("[godot-ohos] Godot executable not found: %s" % godot)
-		return ERR_FILE_NOT_FOUND
-
-	var export_presets := _read_text(project_dir.path_join("export_presets.cfg"))
-	var export_preset := _find_preset_name_by_platform(export_presets, "OpenHarmony", DEFAULT_OPENHARMONY_PRESET)
-
-	var temp_dir := OS.get_temp_dir().path_join("godot-ohos-export-%d" % Time.get_unix_time_from_system())
-	var temp_pck := temp_dir.path_join("template.pck")
-	_remove_dir(temp_dir)
-	DirAccess.make_dir_recursive_absolute(temp_dir)
-
-	var err := _export_pack(godot, project_dir, export_preset, temp_pck)
-	if err != OK:
-		_remove_dir(temp_dir)
-		return err
-
-	var export_config := _export_config_from_presets(export_presets, export_preset)
-	err = _export_hap_from_pack(export_preset, false, "", temp_pck, export_config, install, run_app)
-	_remove_dir(temp_dir)
-	return err
-
-
-func export_hap_from_preset(preset: EditorExportPreset, debug: bool, output_path: String, pck_path: String, install: bool, run_app: bool) -> Error:
-	return _export_hap_from_pack(preset.get_preset_name(), debug, output_path, pck_path, _export_config_from_preset(preset), install, run_app)
+func export_project_from_preset(preset: EditorExportPreset, debug: bool, output_path: String, pck_path: String) -> Error:
+	return _export_project_from_pack(preset.get_preset_name(), debug, output_path, pck_path, _export_config_from_preset(preset))
 
 
 func get_export_environment_error(debug: bool) -> String:
@@ -132,23 +106,13 @@ func get_export_environment_error(debug: bool) -> String:
 	var template_zip := _template_zip_path(settings, mode)
 	if not FileAccess.file_exists(template_zip):
 		return "Template not found: %s" % template_zip
-	var deveco_home := str(settings.get_setting(SETTING_DEVECO_HOME)).strip_edges()
-	if deveco_home.is_empty():
-		return "DevEco Studio home is not configured: %s" % SETTING_DEVECO_HOME
-	var hvigor := deveco_home.path_join("tools/hvigor/bin/hvigorw")
-	if not FileAccess.file_exists(hvigor):
-		return "hvigor not found: %s" % hvigor
 	return ""
 
 
-func _export_hap_from_pack(export_preset: String, debug: bool, output_path: String, pck_source_path: String, export_config: Dictionary, install: bool, run_app: bool) -> Error:
+func _export_project_from_pack(export_preset: String, debug: bool, output_path: String, pck_source_path: String, export_config: Dictionary) -> Error:
 	var settings := _editor_interface.get_editor_settings()
 	var project_dir := ProjectSettings.globalize_path("res://").simplify_path()
-	var deveco_home := str(settings.get_setting(SETTING_DEVECO_HOME)).strip_edges()
 	var mode := "debug" if debug else "release"
-	if deveco_home.is_empty():
-		push_error("[godot-ohos] DevEco Studio home is not configured: %s" % SETTING_DEVECO_HOME)
-		return ERR_UNCONFIGURED
 
 	var template_zip := _template_zip_path(settings, mode)
 	if not FileAccess.file_exists(template_zip):
@@ -159,9 +123,8 @@ func _export_hap_from_pack(export_preset: String, debug: bool, output_path: Stri
 	var app_name := _find_ini_value(project_config, "config/name", "Godot")
 	var project_name := _slugify(app_name)
 	var build_root := project_dir.path_join("build/ohos")
-	var ohos_project := build_root.path_join(project_name)
+	var ohos_project := _resolve_project_dir(output_path, build_root.path_join(project_name))
 	var pck_path := ohos_project.path_join("entry/src/main/resources/rawfile/template.pck")
-	var final_hap := _resolve_hap_path(output_path, build_root.path_join("%s-%s.hap" % [project_name, mode]))
 	var bundle_id := str(export_config.get("bundle_id", default_bundle_id()))
 
 	print("[godot-ohos] Preset: %s" % export_preset)
@@ -183,40 +146,8 @@ func _export_hap_from_pack(export_preset: String, debug: bool, output_path: Stri
 		push_error("[godot-ohos] Failed to copy PCK to %s" % pck_path)
 		return err
 
-	err = _build_hap(ohos_project, deveco_home, mode)
-	if err != OK:
-		return err
-
-	var built_hap := _find_built_hap(ohos_project)
-	if built_hap.is_empty():
-		push_error("[godot-ohos] HAP not found under %s" % ohos_project.path_join("entry/build/default/outputs/default"))
-		return ERR_FILE_NOT_FOUND
-
-	DirAccess.make_dir_recursive_absolute(final_hap.get_base_dir())
-	err = DirAccess.copy_absolute(built_hap, final_hap)
-	if err != OK:
-		push_error("[godot-ohos] Failed to copy HAP to %s" % final_hap)
-		return err
-	print("[godot-ohos] HAP exported: %s" % final_hap)
-
-	if install or run_app:
-		err = _install_and_run(deveco_home, final_hap, bundle_id, run_app)
-		if err != OK:
-			return err
-
+	print("[godot-ohos] OHOS project exported: %s" % ohos_project)
 	return OK
-
-
-func _export_pack(godot: String, project_dir: String, export_preset: String, pck_path: String) -> Error:
-	DirAccess.make_dir_recursive_absolute(pck_path.get_base_dir())
-	return _execute(godot, PackedStringArray([
-		"--headless",
-		"--path",
-		project_dir,
-		"--export-pack",
-		export_preset,
-		pck_path,
-	]))
 
 
 func _template_zip_path(settings: EditorSettings, mode: String) -> String:
@@ -224,96 +155,6 @@ func _template_zip_path(settings: EditorSettings, mode: String) -> String:
 	if template_dir.is_empty():
 		template_dir = default_template_dir()
 	return template_dir.path_join("openharmony_%s_arm64-v8a.zip" % mode)
-
-
-func _build_hap(ohos_project: String, deveco_home: String, mode: String) -> Error:
-	var hvigor := deveco_home.path_join("tools/hvigor/bin/hvigorw")
-	if not FileAccess.file_exists(hvigor):
-		push_error("[godot-ohos] hvigor not found: %s" % hvigor)
-		return ERR_FILE_NOT_FOUND
-
-	var java_home := deveco_home.path_join("jbr/Contents/Home")
-	var node_bin := deveco_home.path_join("tools/node/bin")
-	var path_value := "%s:%s:%s" % [node_bin, java_home.path_join("bin"), OS.get_environment("PATH")]
-	var command := "cd %s && export DEVECO_SDK_HOME=%s OHOS_SDK_HOME=%s JAVA_HOME=%s PATH=%s && %s assembleHap -p %s -p product=default -p module=entry@default --mode module --analyze=normal --parallel --incremental --sync --no-daemon" % [
-		_shell_quote(ohos_project),
-		_shell_quote(deveco_home.path_join("sdk")),
-		_shell_quote(deveco_home.path_join("sdk/default/openharmony")),
-		_shell_quote(java_home),
-		_shell_quote(path_value),
-		_shell_quote(hvigor),
-		_shell_quote("buildMode=%s" % mode),
-	]
-	return _execute("/bin/zsh", PackedStringArray(["-lc", command]))
-
-
-func _install_and_run(deveco_home: String, hap_path: String, bundle_id: String, run_app: bool) -> Error:
-	var hdc := deveco_home.path_join("sdk/default/openharmony/toolchains/hdc")
-	if not FileAccess.file_exists(hdc):
-		push_error("[godot-ohos] hdc not found: %s" % hdc)
-		return ERR_FILE_NOT_FOUND
-
-	var target := _first_hdc_device(hdc)
-	if target.is_empty():
-		push_error("[godot-ohos] No OHOS device found by hdc.")
-		return ERR_UNAVAILABLE
-
-	var err := _execute(hdc, PackedStringArray(["-t", target, "install", "-r", hap_path]))
-	if err != OK:
-		return err
-	if run_app:
-		err = _execute(hdc, PackedStringArray(["-t", target, "shell", "aa", "start", "-b", bundle_id, "-a", "EntryAbility"]))
-	return err
-
-
-func _first_hdc_device(hdc: String) -> String:
-	var output: Array = []
-	var code := OS.execute(hdc, PackedStringArray(["list", "targets", "-v"]), output, true, false)
-	for chunk in output:
-		print(chunk)
-	if code == 0:
-		var fallback := ""
-		for chunk in output:
-			for line in str(chunk).split("\n"):
-				line = line.strip_edges()
-				if line.is_empty():
-					continue
-				var target := _first_token(line)
-				if fallback.is_empty():
-					fallback = target
-				if not target.begins_with("127.0.0.1"):
-					return target
-		if not fallback.is_empty():
-			return fallback
-
-	output.clear()
-	code = OS.execute(hdc, PackedStringArray(["list", "targets"]), output, true, false)
-	for chunk in output:
-		print(chunk)
-	if code != 0:
-		return ""
-	for chunk in output:
-		for line in str(chunk).split("\n"):
-			line = line.strip_edges()
-			if not line.is_empty():
-				return _first_token(line)
-	return ""
-
-
-func _first_token(line: String) -> String:
-	return line.replace("\t", " ").split(" ", false)[0].strip_edges()
-
-
-func _execute(path: String, args: PackedStringArray) -> Error:
-	print("[godot-ohos] $ %s %s" % [path, " ".join(args)])
-	var output: Array = []
-	var code := OS.execute(path, args, output, true, false)
-	for chunk in output:
-		print(chunk)
-	if code != 0:
-		push_error("[godot-ohos] Command failed with exit code %d: %s" % [code, path])
-		return ERR_CANT_CREATE
-	return OK
 
 
 func _extract_template(template_zip: String, project_dir: String) -> Error:
@@ -405,22 +246,6 @@ func _read_preserved_signing(project_dir: String) -> Dictionary:
 	return result
 
 
-func _find_built_hap(project_dir: String) -> String:
-	var output_dir := project_dir.path_join("entry/build/default/outputs/default")
-	var dir := DirAccess.open(output_dir)
-	if dir == null:
-		return ""
-	var result := ""
-	dir.list_dir_begin()
-	var file_name := dir.get_next()
-	while not file_name.is_empty():
-		if file_name.ends_with(".hap"):
-			result = output_dir.path_join(file_name)
-		file_name = dir.get_next()
-	dir.list_dir_end()
-	return result
-
-
 func _export_config_from_preset(preset: EditorExportPreset) -> Dictionary:
 	var enabled_options: Array[String] = []
 	for permission_option in PERMISSION_OPTIONS:
@@ -440,32 +265,13 @@ func _export_config_from_preset(preset: EditorExportPreset) -> Dictionary:
 	)
 
 
-func _export_config_from_presets(export_presets: String, preset_name: String) -> Dictionary:
-	var enabled_options: Array[String] = []
-	for permission_option in PERMISSION_OPTIONS:
-		var option_name := str(permission_option["option"])
-		var default_enabled := bool(permission_option["default"])
-		if option_name == OPTION_MICROPHONE:
-			default_enabled = _find_ini_bool_for_preset(export_presets, preset_name, "permissions/record_audio", default_enabled)
-		if _find_ini_bool_for_preset(export_presets, preset_name, option_name, default_enabled):
-			enabled_options.append(option_name)
-	return _make_export_config(
-		_find_ini_value_for_preset(export_presets, preset_name, OPTION_BUNDLE_ID, default_bundle_id()),
-		_find_ini_value_for_preset(export_presets, preset_name, OPTION_SDK_VERSION, DEFAULT_SDK_VERSION),
-		_find_ini_value_for_preset(export_presets, preset_name, OPTION_ORIENTATION, DEFAULT_ORIENTATION),
-		enabled_options,
-		_find_ini_packed_string_array_for_preset(export_presets, preset_name, OPTION_CUSTOM_PERMISSIONS)
-	)
-
-
 func _make_export_config(bundle_id: String, sdk_version: String, orientation: String, enabled_options: Array[String], custom_permissions: Array[String]) -> Dictionary:
 	bundle_id = bundle_id.strip_edges()
 	sdk_version = sdk_version.strip_edges()
 	orientation = orientation.strip_edges()
 	if bundle_id.is_empty():
 		bundle_id = default_bundle_id()
-	if sdk_version.is_empty():
-		sdk_version = DEFAULT_SDK_VERSION
+	sdk_version = normalize_sdk_version(sdk_version)
 	if orientation != "portrait" and orientation != "auto":
 		orientation = DEFAULT_ORIENTATION
 
@@ -493,12 +299,27 @@ func _make_export_config(bundle_id: String, sdk_version: String, orientation: St
 	}
 
 
+static func _sdk_api_level(sdk_version: String) -> int:
+	var start := sdk_version.find("(")
+	var end := sdk_version.find(")", start + 1)
+	if start == -1 or end == -1:
+		return 0
+	return int(sdk_version.substr(start + 1, end - start - 1))
+
+
+static func normalize_sdk_version(sdk_version: String) -> String:
+	sdk_version = sdk_version.strip_edges()
+	if sdk_version.is_empty() or _sdk_api_level(sdk_version) < DEFAULT_SDK_API_LEVEL:
+		return DEFAULT_SDK_VERSION
+	return sdk_version
+
+
 func _append_unique(values: Array[String], value: String) -> void:
 	if not values.has(value):
 		values.append(value)
 
 
-func _resolve_hap_path(output_path: String, default_path: String) -> String:
+func _resolve_project_dir(output_path: String, default_path: String) -> String:
 	output_path = output_path.strip_edges()
 	if output_path.is_empty():
 		return default_path
@@ -508,8 +329,6 @@ func _resolve_hap_path(output_path: String, default_path: String) -> String:
 		output_path = ProjectSettings.globalize_path("res://" + output_path.trim_prefix("./"))
 	elif not output_path.is_absolute_path():
 		output_path = ProjectSettings.globalize_path("res://" + output_path)
-	if output_path.get_extension().is_empty() or DirAccess.dir_exists_absolute(output_path):
-		return output_path.path_join(default_path.get_file())
 	return output_path
 
 
@@ -630,119 +449,6 @@ func _find_ini_value(text: String, key: String, default_value: String) -> String
 	return default_value
 
 
-func _find_ini_value_for_preset(text: String, preset_name: String, key: String, default_value: String) -> String:
-	var in_section := false
-	var found_name := false
-	var prefix := "%s=\"" % key
-	for line in text.split("\n"):
-		line = line.strip_edges()
-		if line.begins_with("[preset."):
-			if in_section and found_name:
-				break
-			in_section = true
-			found_name = false
-			continue
-		if not in_section:
-			continue
-		if line.begins_with("name=\"") and line.ends_with("\""):
-			found_name = line.substr(6, line.length() - 7) == preset_name
-			continue
-		if found_name and line.begins_with(prefix) and line.ends_with("\""):
-			return line.substr(prefix.length(), line.length() - prefix.length() - 1)
-	return default_value
-
-
-func _find_preset_name_by_platform(text: String, platform_name: String, default_value: String) -> String:
-	var in_section := false
-	var preset_name := ""
-	var preset_platform := ""
-	for line in text.split("\n"):
-		line = line.strip_edges()
-		if line.begins_with("[preset."):
-			if in_section and preset_platform == platform_name and not preset_name.is_empty():
-				return preset_name
-			in_section = true
-			preset_name = ""
-			preset_platform = ""
-			continue
-		if not in_section:
-			continue
-		if line.begins_with("name=\"") and line.ends_with("\""):
-			preset_name = line.substr(6, line.length() - 7)
-		elif line.begins_with("platform=\"") and line.ends_with("\""):
-			preset_platform = line.substr(10, line.length() - 11)
-	if in_section and preset_platform == platform_name and not preset_name.is_empty():
-		return preset_name
-	return default_value
-
-
-func _find_ini_bool(text: String, key: String, default_value: bool) -> bool:
-	var prefix := "%s=" % key
-	for line in text.split("\n"):
-		if line.begins_with(prefix):
-			return line.trim_prefix(prefix).strip_edges() == "true"
-	return default_value
-
-
-func _find_ini_bool_for_preset(text: String, preset_name: String, key: String, default_value: bool) -> bool:
-	var in_section := false
-	var found_name := false
-	var prefix := "%s=" % key
-	for line in text.split("\n"):
-		line = line.strip_edges()
-		if line.begins_with("[preset."):
-			if in_section and found_name:
-				break
-			in_section = true
-			found_name = false
-			continue
-		if not in_section:
-			continue
-		if line.begins_with("name=\"") and line.ends_with("\""):
-			found_name = line.substr(6, line.length() - 7) == preset_name
-			continue
-		if found_name and line.begins_with(prefix):
-			return line.trim_prefix(prefix).strip_edges() == "true"
-	return default_value
-
-
-func _find_ini_packed_string_array_for_preset(text: String, preset_name: String, key: String) -> Array[String]:
-	var raw_value := _find_ini_raw_value_for_preset(text, preset_name, key, "PackedStringArray()")
-	var result: Array[String] = []
-	var prefix := "PackedStringArray("
-	if not raw_value.begins_with(prefix) or not raw_value.ends_with(")"):
-		return result
-	var inner := raw_value.substr(prefix.length(), raw_value.length() - prefix.length() - 1)
-	var re := RegEx.new()
-	if re.compile("\"([^\"]*)\"") != OK:
-		return result
-	for match_result in re.search_all(inner):
-		result.append(match_result.get_string(1))
-	return result
-
-
-func _find_ini_raw_value_for_preset(text: String, preset_name: String, key: String, default_value: String) -> String:
-	var in_section := false
-	var found_name := false
-	var prefix := "%s=" % key
-	for line in text.split("\n"):
-		line = line.strip_edges()
-		if line.begins_with("[preset."):
-			if in_section and found_name:
-				break
-			in_section = true
-			found_name = false
-			continue
-		if not in_section:
-			continue
-		if line.begins_with("name=\"") and line.ends_with("\""):
-			found_name = line.substr(6, line.length() - 7) == preset_name
-			continue
-		if found_name and line.begins_with(prefix):
-			return line.trim_prefix(prefix).strip_edges()
-	return default_value
-
-
 static func _slugify(value: String) -> String:
 	var result := ""
 	var lower := value.to_lower()
@@ -792,7 +498,3 @@ func _remove_dir_contents(path: String) -> void:
 			DirAccess.remove_absolute(child_path)
 		file_name = dir.get_next()
 	dir.list_dir_end()
-
-
-func _shell_quote(value: String) -> String:
-	return "'" + value.replace("'", "'\\''") + "'"
