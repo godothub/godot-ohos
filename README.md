@@ -1,5 +1,7 @@
 # godot-ohos
 
+[English](https://github.com/godothub/godot-ohos) | [中文文档](https://github.com/godothub/godot-ohos/blob/main/README-ZH.md)
+
 OpenHarmony/HarmonyOS support for Godot
 
 ## Installation
