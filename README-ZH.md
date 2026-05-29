@@ -2,7 +2,7 @@
 
 [English](https://github.com/godothub/godot-ohos) | [中文文档](https://github.com/godothub/godot-ohos/blob/main/README-ZH.md)
 
-Godot 的 OpenHarmony/HarmonyOS 支持，已适配最新稳定版4.6.3
+Godot 的 OpenHarmony/HarmonyOS 支持，支持 Godot 最新稳定版
 
 ## 安装
 
