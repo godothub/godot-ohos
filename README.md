@@ -2,7 +2,7 @@
 
 [English](https://github.com/godothub/godot-ohos) | [中文文档](https://github.com/godothub/godot-ohos/blob/main/README-ZH.md)
 
-OpenHarmony/HarmonyOS support for Godot, adapted for the latest stable version 4.6.3
+OpenHarmony/HarmonyOS support for Godot, adapted for the latest stable version
 
 ## Installation
 
