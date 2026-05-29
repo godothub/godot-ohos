@@ -2,7 +2,7 @@
 
 [English](https://github.com/godothub/godot-ohos) | [中文文档](https://github.com/godothub/godot-ohos/blob/main/README-ZH.md)
 
-OpenHarmony/HarmonyOS support for Godot
+OpenHarmony/HarmonyOS support for Godot, adapted for the latest stable version 4.6.3
 
 ## Installation
 
@@ -51,4 +51,4 @@ You normally do not need to change it if you installed the release archive as-is
 5. Export the project.
 6. Open the generated OHOS project in DevEco Studio, then sign, package, and run it there.
 
-The default SDK version is `6.0.2(22)`. Values below API 22 are normalized back to this default.
+The default SDK version is `6.0.2(22)`, which supports more than 98% of HarmonyOS devices. Values below API 22 are normalized back to this default.
